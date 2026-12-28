@@ -17,9 +17,13 @@ i make cozy games and other things
 
 <p><img src="assets/divider.png" width="60%" alt=""></p>
 
-## languages
+## coding stats
+
+<p><img src="assets/total.svg" width="620" alt="Total time spent on my projects"></p>
 
 <p><img src="assets/languages.svg" width="620" alt="Chart of the languages I code in most"></p>
+
+<p><img src="assets/editors.svg" width="620" alt="Chart of the apps I work in most"></p>
 
 <p><img src="assets/footer.png" width="100%" alt="A sleeping fox under cherry blossoms"></p>
 

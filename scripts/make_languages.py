@@ -1,6 +1,7 @@
 import base64
 import json
 import math
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -15,14 +16,17 @@ HACKATIME_USERNAME = "phisera"
 # days to count, None for all time
 DAYS = None
 
-API = "https://hackatime.hackclub.com/api/v1"
+SITE = "https://hackatime.hackclub.com"
 
 # chart text
-TITLE = "what i've been coding in"
-SUBTITLE = f"last {DAYS} days · hackatime" if DAYS else "all time · hackatime"
+LANGUAGES_TITLE = "what i've been coding in"
+EDITORS_TITLE = "where i've been working"
+TOTAL_TEXT = "spent on my projects"
+ALL_TIME = "all time · hackatime"
+RANGE = f"last {DAYS} days · hackatime" if DAYS else ALL_TIME
 
-# languages to leave out and nicer names
-IGNORE = ["Other"]
+# languages and editors to leave out and nicer names
+IGNORE = ["Other", "Unknown", "Notion", "Notes"]
 RENAME = {"GDScript3": "GDScript", "Godot Resource": "GDScript"}
 MAX_SLICES = 6
 
@@ -33,36 +37,57 @@ TEXT = "#5c2140"
 SOFT_TEXT = "#935573"
 SLICES = ["#e8467f", "#7a5fd0", "#ee7d5a", "#a12c74", "#b283e6", "#d9527a"]
 OTHER = "#b9a3ae"
+TOTAL_COLOR = "#c22f68"
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-OUTPUT = ASSETS / "languages.svg"
-# optional art for the middle of the chart
-CENTER_ART = ASSETS / "chart-center.png"
+# optional art for the middle of each chart
+LANGUAGES_ART = ASSETS / "chart-center.png"
+EDITORS_ART = ASSETS / "editors-center.png"
 
 FONT = "'Trebuchet MS', 'Nunito', 'Segoe UI', sans-serif"
 WIDTH, HEIGHT = 720, 340
 CX, CY, OUTER, INNER = 180, 170, 122, 72
 
 
-def fetch():
-    if not HACKATIME_USERNAME:
-        sys.exit("Put your Hackatime username in HACKATIME_USERNAME first.")
-    query = {"features": "languages"}
-    if DAYS:
-        start = datetime.now(timezone.utc) - timedelta(days=DAYS)
-        query["start_date"] = start.strftime("%Y-%m-%dT%H:%M:%SZ")
-    url = f"{API}/users/{quote(HACKATIME_USERNAME, safe='')}/stats?{urlencode(query)}"
-    request = urllib.request.Request(url, headers={"User-Agent": "profile-chart"})
+def get(path):
+    request = urllib.request.Request(SITE + path, headers={"User-Agent": "profile-chart"})
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
-            languages = json.load(response)["data"]["languages"]
+            return response.read().decode("utf-8")
     except urllib.error.HTTPError as error:
         if error.code == 404:
             sys.exit("Hackatime can't find that username.")
         if error.code == 403:
             sys.exit("Turn on 'Allow public stats lookup' in Hackatime's privacy settings.")
         raise
+
+
+def user_api(path, **query):
+    if DAYS:
+        start = datetime.now(timezone.utc) - timedelta(days=DAYS)
+        query["start_date"] = start.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return json.loads(get(f"/api/v1/users/{quote(HACKATIME_USERNAME, safe='')}/{path}?{urlencode(query)}"))
+
+
+def fetch_languages():
+    languages = user_api("stats", features="languages")["data"]["languages"]
     return [(item["name"], float(item["total_seconds"])) for item in languages]
+
+
+# total for projects that aren't archived
+def fetch_total():
+    projects = user_api("projects/details", start_date="2000-01-01")["projects"]
+    return sum(project["total_seconds"] for project in projects if not project["archived"])
+
+
+# editors are only on the public profile page
+def fetch_editors():
+    page = get(f"/@{quote(HACKATIME_USERNAME, safe='')}")
+    for block in re.findall(r"<script[^>]*application/json[^>]*>(.*?)</script>", page, re.S):
+        stats = json.loads(block).get("props", {}).get("dashboard_stats")
+        if stats:
+            return list(stats["filterable_dashboard_data"]["editor_stats"].items())
+    raise ValueError("no editor stats on the profile page")
 
 
 def group(languages):
@@ -74,7 +99,7 @@ def group(languages):
     kept = list(times.items())
     total = sum(times.values())
     if total == 0:
-        return []
+        raise ValueError("no time tracked")
     named = [x for x in kept if x[0] != "Other"]
     named.sort(key=lambda x: -x[1])
     rows = [(n, t * 100 / total, SLICES[i % len(SLICES)]) for i, (n, t) in enumerate(named[:MAX_SLICES])]
@@ -98,11 +123,11 @@ def slice_path(start, end):
     )
 
 
-def draw(rows):
+def draw_chart(rows, title, subtitle, art_file):
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" '
         f'width="{WIDTH}" height="{HEIGHT}" role="img" font-family="{FONT}">',
-        "<title>" + escape(TITLE + ": " + ", ".join(f"{n} {p:.1f}%" for n, p, _ in rows)) + "</title>",
+        "<title>" + escape(title + ": " + ", ".join(f"{n} {p:.1f}%" for n, p, _ in rows)) + "</title>",
         f'<rect x="2" y="2" width="{WIDTH - 4}" height="{HEIGHT - 4}" rx="28" '
         f'fill="{BACKGROUND}" stroke="{BORDER}" stroke-width="3"/>',
     ]
@@ -116,15 +141,15 @@ def draw(rows):
         )
         start = end
 
-    if CENTER_ART.exists():
-        art = base64.b64encode(CENTER_ART.read_bytes()).decode()
+    if art_file.exists():
+        art = base64.b64encode(art_file.read_bytes()).decode()
         parts.append(
             f'<image x="{CX - 66}" y="{CY - 66}" width="132" height="132" '
             f'href="data:image/png;base64,{art}"/>'
         )
 
-    parts.append(f'<text x="350" y="56" font-size="23" font-weight="700" fill="{TEXT}">{escape(TITLE)}</text>')
-    parts.append(f'<text x="350" y="80" font-size="14" fill="{SOFT_TEXT}">{escape(SUBTITLE)}</text>')
+    parts.append(f'<text x="350" y="56" font-size="23" font-weight="700" fill="{TEXT}">{escape(title)}</text>')
+    parts.append(f'<text x="350" y="80" font-size="14" fill="{SOFT_TEXT}">{escape(subtitle)}</text>')
 
     for i, (name, percent, color) in enumerate(rows):
         y = 116 + i * 30
@@ -139,10 +164,42 @@ def draw(rows):
     return "\n".join(parts) + "\n"
 
 
+def draw_total(seconds):
+    minutes = int(seconds) // 60
+    time = f"{minutes // 60}h {minutes % 60}m"
+    return "\n".join([
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} 84" '
+        f'width="{WIDTH}" height="84" role="img" font-family="{FONT}">',
+        f"<title>{time} {escape(TOTAL_TEXT)}</title>",
+        f'<rect x="2" y="2" width="{WIDTH - 4}" height="80" rx="28" '
+        f'fill="{BACKGROUND}" stroke="{BORDER}" stroke-width="3"/>',
+        f'<text x="{WIDTH // 2}" y="52" font-size="23" text-anchor="middle" fill="{TEXT}">'
+        f'<tspan font-size="30" font-weight="700" fill="{TOTAL_COLOR}">{time}</tspan> {escape(TOTAL_TEXT)}</text>',
+        "</svg>",
+    ]) + "\n"
+
+
+def save(name, make):
+    try:
+        (ASSETS / name).write_text(make(), encoding="utf-8")
+        print(f"Saved {name}")
+    except Exception as error:
+        print(f"::warning::Kept the old {name}: {error!r}")
+
+
+def make_languages():
+    return draw_chart(group(fetch_languages()), LANGUAGES_TITLE, RANGE, LANGUAGES_ART)
+
+
+def make_editors():
+    return draw_chart(group(fetch_editors()), EDITORS_TITLE, ALL_TIME, EDITORS_ART)
+
+
+def make_total():
+    return draw_total(fetch_total())
+
+
 if __name__ == "__main__":
-    rows = group(fetch())
-    if rows:
-        OUTPUT.write_text(draw(rows), encoding="utf-8")
-        print(f"Saved {OUTPUT.name}")
-    else:
-        print("No coding time in this range, keeping the old chart.")
+    save("languages.svg", make_languages)
+    save("editors.svg", make_editors)
+    save("total.svg", make_total)
