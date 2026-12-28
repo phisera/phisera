@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 from urllib.parse import quote, urlencode
+from zoneinfo import ZoneInfo
 
 # your Hackatime username
 HACKATIME_USERNAME = "phisera"
@@ -17,6 +18,9 @@ GITHUB_USERNAME = "phisera"
 
 # days to count, None for all time
 DAYS = None
+
+# time zone used to decide which day the activity belongs to
+TIMEZONE = "UTC"
 
 SITE = "https://hackatime.hackclub.com"
 
@@ -138,6 +142,38 @@ def fetch_contributions():
     return days
 
 
+# adds up the tracked seconds for each day of the last year
+def fetch_activity():
+    zone = ZoneInfo(TIMEZONE)
+    today = datetime.now(zone).date()
+    sunday = today - timedelta(days=(today.weekday() + 1) % 7)
+    first = sunday - timedelta(weeks=52)
+    query = urlencode({"start_date": (first - timedelta(days=1)).isoformat()})
+    name = quote(HACKATIME_USERNAME, safe="")
+    spans = json.loads(get(f"/api/v1/users/{name}/heartbeats/spans?{query}"))["spans"]
+    seconds = {}
+    for span in spans:
+        start = datetime.fromtimestamp(span["start_time"], zone)
+        end = datetime.fromtimestamp(span["end_time"], zone)
+        # activity that runs past midnight is split between the two days
+        while start < end:
+            next_day = datetime.combine(start.date() + timedelta(days=1), datetime.min.time(), zone)
+            stop = min(end, next_day)
+            seconds[start.date()] = seconds.get(start.date(), 0) + stop.timestamp() - start.timestamp()
+            start = stop
+    dates = [first + timedelta(days=i) for i in range((today - first).days + 1)]
+    busiest = max(seconds.get(day, 0) for day in dates)
+    if busiest == 0:
+        raise ValueError("no activity in the last year")
+    days = []
+    for i, day in enumerate(dates):
+        share = seconds.get(day, 0) / busiest
+        # darker squares are closer to the busiest day
+        level = 4 if share >= 0.7 else 3 if share >= 0.3 else 2 if share >= 0.1 else 1 if share > 0 else 0
+        days.append((day, i // 7, i % 7, level, seconds.get(day, 0)))
+    return days
+
+
 def group(languages):
     times = {}
     for name, seconds in languages:
@@ -227,21 +263,20 @@ def draw_total(seconds):
     ]) + "\n"
 
 
-def draw_contributions(days):
-    total = sum(count for *_, count in days)
+def draw_calendar(days, total, label):
     weeks = max(week for _, week, *_ in days) + 1
     left, top, step = 58, 92, 12
     right = left + weeks * step - 2
-    title = f"{total} contributions in the last year"
+    title = f"{total} {label}"
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} 218" '
         f'width="{WIDTH}" height="218" role="img" font-family="{FONT}">',
-        f"<title>{title}</title>",
+        f"<title>{escape(title)}</title>",
         f'<rect x="2" y="2" width="{WIDTH - 4}" height="214" rx="28" '
         f'fill="{BACKGROUND}" stroke="{BORDER}" stroke-width="3"/>',
         f'<text x="28" y="46" font-size="20" fill="{TEXT}">'
         f'<tspan font-size="25" font-weight="700" fill="{TOTAL_COLOR}">{total}</tspan> '
-        f"contributions in the last year</text>",
+        f"{escape(label)}</text>",
     ]
     for row, name in ((1, "Mon"), (3, "Wed"), (5, "Fri")):
         parts.append(f'<text x="28" y="{top + row * step + 9}" font-size="11" fill="{SOFT_TEXT}">{name}</text>')
@@ -263,6 +298,14 @@ def draw_contributions(days):
     parts.append(f'<text x="{right}" y="198" font-size="11" text-anchor="end" fill="{SOFT_TEXT}">more</text>')
     parts.append("</svg>")
     return "\n".join(parts) + "\n"
+
+
+def draw_contributions(days):
+    return draw_calendar(days, sum(count for *_, count in days), "contributions in the last year")
+
+
+def draw_activity(days):
+    return draw_calendar(days, sum(1 for *_, seconds in days if seconds > 0), "active days on hackatime in the last year")
 
 
 def draw_card(title, text, language):
@@ -307,5 +350,6 @@ if __name__ == "__main__":
     save("editors.svg", make_editors)
     save("total.svg", make_total)
     save("contributions.svg", lambda: draw_contributions(fetch_contributions()))
+    save("activity.svg", lambda: draw_activity(fetch_activity()))
     for name, *details in PROJECTS:
         save(name, lambda: draw_card(*details))

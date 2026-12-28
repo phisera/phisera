@@ -12,6 +12,8 @@ i make cozy games and other things
 
 <p><img src="assets/contributions.svg" width="620" alt="My GitHub contributions in the last year"></p>
 
+<p><img src="assets/activity.svg" width="620" alt="My daily activity on Hackatime in the last year"></p>
+
 <p><img src="assets/total.svg" width="620" alt="Total time spent on my projects"></p>
 
 <p><img src="assets/languages.svg" width="620" alt="Chart of the languages I code in most"></p>
