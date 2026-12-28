@@ -23,7 +23,7 @@ SUBTITLE = f"last {DAYS} days · hackatime" if DAYS else "all time · hackatime"
 
 # languages to leave out and nicer names
 IGNORE = ["Other"]
-RENAME = {"GDScript3": "GDScript"}
+RENAME = {"GDScript3": "GDScript", "Godot Resource": "GDScript"}
 MAX_SLICES = 6
 
 # colors
@@ -66,8 +66,13 @@ def fetch():
 
 
 def group(languages):
-    kept = [(RENAME.get(n, n), t) for n, t in languages if n not in IGNORE and t > 0]
-    total = sum(t for _, t in kept)
+        times = {}
+    for name, seconds in languages:
+        if name not in IGNORE and seconds > 0:
+            name = RENAME.get(name, name)
+            times[name] = times.get(name, 0) + seconds
+    kept = list(times.items())
+    total = sum(times.values())
     if total == 0:
         return []
     named = [x for x in kept if x[0] != "Other"]
