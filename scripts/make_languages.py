@@ -22,7 +22,7 @@ TITLE = "what i've been coding in"
 SUBTITLE = f"last {DAYS} days · hackatime" if DAYS else "all time · hackatime"
 
 # languages to leave out and nicer names
-IGNORE = []
+IGNORE = ["Other"]
 RENAME = {"GDScript3": "GDScript"}
 MAX_SLICES = 6
 
