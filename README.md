@@ -16,8 +16,6 @@ i make cozy games and other things
 
 <p><img src="assets/editors.svg" width="620" alt="Chart of the apps I work in most"></p>
 
-<p><img src="assets/footer.png" width="100%" alt="A sleeping fox under cherry blossoms"></p>
-
 <p><img src="assets/divider.png" width="60%" alt=""></p>
 
 ## games
@@ -26,6 +24,8 @@ i make cozy games and other things
 **[Trust (Company) No. 1](https://mudpondgames.itch.io/trust-company-no-1)** · a trust fund baby hunts embezzlers
 
 <p><img src="assets/milk.png" width="300" alt="Two little pigs with a carton of strawberry milk"></p>
+
+<p><img src="assets/footer.png" width="100%" alt="A sleeping fox under cherry blossoms"></p>
 
 <sub>all art belongs to its original artists</sub>
 
