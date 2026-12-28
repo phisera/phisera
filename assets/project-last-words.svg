@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 354 170" width="354" height="170" role="img" font-family="'Trebuchet MS', 'Nunito', 'Segoe UI', sans-serif">
+<title>Last Words</title>
+<rect x="2" y="2" width="350" height="166" rx="24" fill="#fff5f9" stroke="#f7bfd4" stroke-width="3"/>
+<text x="24" y="42" font-size="20" font-weight="700" fill="#c22f68">Last Words</text>
+<text x="24" y="68" font-size="14" fill="#5c2140">Play as a cartomancer who helps stars</text>
+<text x="24" y="88" font-size="14" fill="#5c2140">send their final words.</text>
+<circle cx="30" cy="141" r="6" fill="#e8467f"/>
+<text x="43" y="146" font-size="13" fill="#935573">GDScript</text>
+</svg>

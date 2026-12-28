@@ -3,15 +3,17 @@ import json
 import math
 import re
 import sys
+import textwrap
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
 # your Hackatime username
 HACKATIME_USERNAME = "phisera"
+GITHUB_USERNAME = "phisera"
 
 # days to count, None for all time
 DAYS = None
@@ -24,6 +26,28 @@ EDITORS_TITLE = "where i've been working"
 TOTAL_TEXT = "spent on my projects"
 ALL_TIME = "all time · hackatime"
 RANGE = f"last {DAYS} days · hackatime" if DAYS else ALL_TIME
+
+# project cards: file name, title, description, language
+PROJECTS = [
+    (
+        "project-trust.svg",
+        "Trust (Company) No. 1",
+        "As a trust fund baby (literally), weed out the embezzlers and place them in Company Number 1.",
+        "GDScript",
+    ),
+    (
+        "project-last-words.svg",
+        "Last Words",
+        "Play as a cartomancer who helps stars send their final words.",
+        "GDScript",
+    ),
+    (
+        "project-complexity.svg",
+        "Complexity Code",
+        "Analyzing complexity in math textbooks, especially from older sources.",
+        "Python",
+    ),
+]
 
 # languages and editors to leave out and nicer names
 IGNORE = ["Other", "Unknown", "Notion", "Notes"]
@@ -38,6 +62,8 @@ SOFT_TEXT = "#935573"
 SLICES = ["#e8467f", "#7a5fd0", "#ee7d5a", "#a12c74", "#b283e6", "#d9527a"]
 OTHER = "#b9a3ae"
 TOTAL_COLOR = "#c22f68"
+# contribution squares, none to most
+LEVELS = ["#fbe0ea", "#f6b3cd", "#ec7fa9", "#d8407f", "#8f2566"]
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 # optional art for the middle of each chart
@@ -49,11 +75,15 @@ WIDTH, HEIGHT = 720, 340
 CX, CY, OUTER, INNER = 180, 170, 122, 72
 
 
+def read(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "profile-chart"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read().decode("utf-8")
+
+
 def get(path):
-    request = urllib.request.Request(SITE + path, headers={"User-Agent": "profile-chart"})
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return response.read().decode("utf-8")
+        return read(SITE + path)
     except urllib.error.HTTPError as error:
         if error.code == 404:
             sys.exit("Hackatime can't find that username.")
@@ -88,6 +118,24 @@ def fetch_editors():
         if stats:
             return list(stats["filterable_dashboard_data"]["editor_stats"].items())
     raise ValueError("no editor stats on the profile page")
+
+
+# date, week column, weekday row, level and count for each day
+def fetch_contributions():
+    page = read(f"https://github.com/users/{quote(GITHUB_USERNAME, safe='')}/contributions")
+    counts = {}
+    for cell, text in re.findall(r'<tool-tip[^>]*for="(contribution-day-component-[\d-]+)"[^>]*>([^<]*)', page):
+        number = re.match(r"\s*([\d,]+) contribution", text)
+        counts[cell] = int(number[1].replace(",", "")) if number else 0
+    days = []
+    for tag in re.findall(r"<td[^>]*data-date[^>]*>", page):
+        cell = re.search(r'id="(contribution-day-component-(\d+)-(\d+))"', tag)
+        day = date.fromisoformat(re.search(r'data-date="([\d-]+)"', tag)[1])
+        level = int(re.search(r'data-level="(\d)"', tag)[1])
+        days.append((day, int(cell[3]), int(cell[2]), level, counts[cell[1]]))
+    if len(days) < 300:
+        raise ValueError("no contribution calendar on the page")
+    return days
 
 
 def group(languages):
@@ -179,6 +227,61 @@ def draw_total(seconds):
     ]) + "\n"
 
 
+def draw_contributions(days):
+    total = sum(count for *_, count in days)
+    weeks = max(week for _, week, *_ in days) + 1
+    left, top, step = 58, 92, 12
+    right = left + weeks * step - 2
+    title = f"{total} contributions in the last year"
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} 218" '
+        f'width="{WIDTH}" height="218" role="img" font-family="{FONT}">',
+        f"<title>{title}</title>",
+        f'<rect x="2" y="2" width="{WIDTH - 4}" height="214" rx="28" '
+        f'fill="{BACKGROUND}" stroke="{BORDER}" stroke-width="3"/>',
+        f'<text x="28" y="46" font-size="20" fill="{TEXT}">'
+        f'<tspan font-size="25" font-weight="700" fill="{TOTAL_COLOR}">{total}</tspan> '
+        f"contributions in the last year</text>",
+    ]
+    for row, name in ((1, "Mon"), (3, "Wed"), (5, "Fri")):
+        parts.append(f'<text x="28" y="{top + row * step + 9}" font-size="11" fill="{SOFT_TEXT}">{name}</text>')
+    last_label = -3
+    for day, week, weekday, level, _ in sorted(days):
+        if day.day <= 7 and weekday == 0 and week - last_label >= 3 and week < weeks - 1:
+            parts.append(
+                f'<text x="{left + week * step}" y="{top - 8}" font-size="11" '
+                f'fill="{SOFT_TEXT}">{day.strftime("%b")}</text>'
+            )
+            last_label = week
+        parts.append(
+            f'<rect x="{left + week * step}" y="{top + weekday * step}" '
+            f'width="10" height="10" rx="3" fill="{LEVELS[level]}"/>'
+        )
+    parts.append(f'<text x="{right - 100}" y="198" font-size="11" text-anchor="end" fill="{SOFT_TEXT}">less</text>')
+    for i, color in enumerate(LEVELS):
+        parts.append(f'<rect x="{right - 92 + i * 13}" y="189" width="10" height="10" rx="3" fill="{color}"/>')
+    parts.append(f'<text x="{right}" y="198" font-size="11" text-anchor="end" fill="{SOFT_TEXT}">more</text>')
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
+def draw_card(title, text, language):
+    parts = [
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 354 170" '
+        f'width="354" height="170" role="img" font-family="{FONT}">',
+        f"<title>{escape(title)}</title>",
+        f'<rect x="2" y="2" width="350" height="166" rx="24" '
+        f'fill="{BACKGROUND}" stroke="{BORDER}" stroke-width="3"/>',
+        f'<text x="24" y="42" font-size="20" font-weight="700" fill="{TOTAL_COLOR}">{escape(title)}</text>',
+    ]
+    for i, line in enumerate(textwrap.wrap(text, 40)[:3]):
+        parts.append(f'<text x="24" y="{68 + i * 20}" font-size="14" fill="{TEXT}">{escape(line)}</text>')
+    parts.append(f'<circle cx="30" cy="141" r="6" fill="{SLICES[0]}"/>')
+    parts.append(f'<text x="43" y="146" font-size="13" fill="{SOFT_TEXT}">{escape(language)}</text>')
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
 def save(name, make):
     try:
         (ASSETS / name).write_text(make(), encoding="utf-8")
@@ -203,3 +306,6 @@ if __name__ == "__main__":
     save("languages.svg", make_languages)
     save("editors.svg", make_editors)
     save("total.svg", make_total)
+    save("contributions.svg", lambda: draw_contributions(fetch_contributions()))
+    for name, *details in PROJECTS:
+        save(name, lambda: draw_card(*details))

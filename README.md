@@ -10,6 +10,8 @@ i make cozy games and other things
 
 ## coding stats
 
+<p><img src="assets/contributions.svg" width="620" alt="My GitHub contributions in the last year"></p>
+
 <p><img src="assets/total.svg" width="620" alt="Total time spent on my projects"></p>
 
 <p><img src="assets/languages.svg" width="620" alt="Chart of the languages I code in most"></p>
@@ -18,10 +20,15 @@ i make cozy games and other things
 
 <p><img src="assets/divider.png" width="60%" alt=""></p>
 
-## games
+## projects
 
-**[Last Words](https://mudpondgames.itch.io/last-words)** · help a star send its final letter<br>
-**[Trust (Company) No. 1](https://mudpondgames.itch.io/trust-company-no-1)** · a trust fund baby hunts embezzlers
+<p>
+<a href="https://github.com/phisera/trust--company--number-1"><img src="assets/project-trust.svg" width="305" alt="Trust (Company) No. 1: a trust fund baby hunts embezzlers"></a>
+<a href="https://github.com/phisera/the-last-words"><img src="assets/project-last-words.svg" width="305" alt="Last Words: help a star send its final letter"></a>
+<a href="https://github.com/phisera/Complexity-Code"><img src="assets/project-complexity.svg" width="305" alt="Complexity Code: measuring how complex math textbooks are"></a>
+</p>
+
+play in your browser: **[Trust (Company) No. 1](https://mudpondgames.itch.io/trust-company-no-1)** · **[Last Words](https://mudpondgames.itch.io/last-words)**
 
 <p><img src="assets/milk.png" width="300" alt="Two little pigs with a carton of strawberry milk"></p>
 
