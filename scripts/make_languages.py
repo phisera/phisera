@@ -66,7 +66,7 @@ def fetch():
 
 
 def group(languages):
-        times = {}
+    times = {}
     for name, seconds in languages:
         if name not in IGNORE and seconds > 0:
             name = RENAME.get(name, name)
